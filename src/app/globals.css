@@ -1,0 +1,227 @@
+/* ============ Design tokens (من ملف الديزاين) ============ */
+:root {
+  --ink: #0b2b3f;
+  --ink2: #16445f;
+  --sage: #3f7a9c;
+  --lime: #a5d5ee;
+  --mint: #c5e2f1;
+  --gold: #e3a93a;
+  --bg: #ffffff;
+  --page-bg: #e8f3f8;
+  --tint: #e8f3f8;
+  --bd: #d3e6f0;
+  --inp-bd: #b9d6e6;
+  --mut: #5f7a8c;
+  --ph: #8ca8b8;
+  --on-dark: #b7d3e5;
+  --on-dark-mut: #9cc3da;
+  --on-dark-bd: #2b6485;
+  --on-dark-circle: #12384d;
+  --r-btn: 14px;
+  --r-card: 24px;
+  --r-sec: 40px;
+  --r-pill: 99px;
+  --sh-lg: 0 24px 50px -6px rgba(20, 36, 28, 0.4);
+  --sh-md: 0 14px 30px -6px rgba(20, 36, 28, 0.3);
+  --sh-sm: 0 10px 30px -6px rgba(20, 36, 28, 0.08);
+  --font-cairo: "Cairo", system-ui, sans-serif;
+}
+
+/* ============ Base ============ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-cairo);
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--sage);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ============ Buttons (مشتركة) ============ */
+.btn-outline,
+.btn-dark,
+.btn-lime {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 24px;
+  border-radius: var(--r-btn);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.btn-outline {
+  border: 1px solid var(--ink);
+  background: none;
+  color: var(--ink);
+}
+
+.btn-dark {
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+
+.btn-lime {
+  border: 1px solid var(--lime);
+  background: var(--lime);
+  color: var(--ink);
+}
+
+.btn-outline:hover,
+.btn-dark:hover,
+.btn-lime:hover {
+  opacity: 0.92;
+}
+
+.btn-outline:active,
+.btn-dark:active,
+.btn-lime:active {
+  transform: scale(0.98);
+}
+
+/* ============ Shared ============ */
+.i {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.logo b {
+  display: block;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 30px;
+  color: var(--ink);
+}
+
+.logo small {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--sage);
+  letter-spacing: 0.2em;
+}
+
+.mark {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--lime);
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+}
+
+.av {
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  flex: none;
+}
+
+.ai-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--ink);
+  color: var(--lime);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  background: var(--tint);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+}
+
+.mut {
+  color: var(--mut);
+}
+
+.visually-hidden-focus {
+  position: relative;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

@@ -1,0 +1,6 @@
+.tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--bd); margin-bottom: 22px; }
+.tab { padding: 12px 18px; border: 0; background: none; font: inherit; cursor: pointer; color: var(--mut); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabOn { color: var(--ink); border-bottom-color: var(--ink); font-weight: 700; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.work { display: flex; flex-direction: column; gap: 6px; }
+.thumb { height: 140px; border-radius: 14px; }

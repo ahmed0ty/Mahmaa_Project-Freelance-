@@ -1,0 +1,31 @@
+.whyBox ul,
+.startBox ul {
+  padding-inline-start: 20px;
+  font-size: 14px;
+  line-height: 2.3;
+}
+
+.whyBox ul {
+  color: var(--mint);
+}
+
+.startBox {
+  gap: 8px;
+}
+
+.startBox ul {
+  color: var(--ink2);
+}
+
+.startBox h4 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.mainPanel {
+  background: #fff;
+  border: 1px solid var(--bd);
+  border-radius: 24px;
+  padding: 26px;
+  gap: 22px;
+}

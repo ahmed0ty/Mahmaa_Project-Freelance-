@@ -1,0 +1,181 @@
+.stats {
+  display: flex;
+  gap: 16px;
+}
+
+.stat {
+  flex: 1;
+  background: #fff;
+  border: 1px solid var(--bd);
+  border-radius: 24px;
+  padding: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.statDark {
+  background: var(--ink);
+  border: none;
+}
+
+.lb {
+  font-size: 16px;
+  color: var(--mut);
+}
+
+.val {
+  font-size: 30px;
+  font-weight: 800;
+  padding-top: 6px;
+}
+
+.lbDark {
+  font-size: 16px;
+  color: var(--on-dark-mut);
+}
+
+.valDark {
+  font-size: 46px;
+  font-weight: 800;
+  color: #fff;
+  padding-top: 6px;
+}
+
+.protected {
+  align-self: flex-start;
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  background: var(--ink2);
+  color: var(--lime);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.layout {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.dates {
+  display: flex;
+  gap: 8px;
+}
+
+.dates input {
+  flex: 1;
+  min-width: 0;
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  background: #fff;
+  border: 1px solid var(--bd);
+  border-radius: 24px;
+  padding: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tabs {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--bd);
+}
+
+.tab,
+.tabOn {
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+  padding-bottom: 10px;
+  font-size: 16px;
+  color: var(--mut);
+}
+
+.tabOn {
+  color: var(--ink);
+  font-weight: 700;
+  border-bottom-color: var(--ink);
+}
+
+.list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--bd);
+  font-size: 15px;
+}
+
+.muted {
+  color: var(--mut);
+  font-size: 13px;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 60px 0;
+  text-align: center;
+}
+
+.emptyIco {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--lime);
+  display: grid;
+  place-items: center;
+}
+
+.empty b {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.empty p {
+  font-size: 14px;
+  color: var(--mut);
+}
+
+.topUpRow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.topUpRow input {
+  flex: 1;
+}
+
+.error {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fde8e6;
+  color: #9b2c1f;
+  font-size: 14px;
+}
+
+@media (max-width: 1100px) {
+  .stats,
+  .layout {
+    flex-direction: column;
+  }
+}

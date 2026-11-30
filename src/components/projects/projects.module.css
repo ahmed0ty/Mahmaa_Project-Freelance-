@@ -1,0 +1,89 @@
+/* ستايلات خاصة بالمشاريع (قائمة + بطاقات) */
+
+.list {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.proj {
+  background: #fff;
+  border: 1px solid var(--bd);
+  border-radius: 24px;
+  padding: 27px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.projHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.proj h3 {
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.5;
+  max-width: 760px;
+}
+
+.proj p {
+  font-size: 15px;
+  line-height: 1.9;
+  color: var(--mut);
+}
+
+.metaRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--mut);
+  flex-wrap: wrap;
+}
+
+.tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.empty {
+  background: #fff;
+  border: 1px dashed var(--inp-bd);
+  border-radius: 24px;
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--mut);
+  font-size: 15px;
+}
+
+.sortBtn {
+  position: relative;
+}
+
+.sortBtn select {
+  appearance: none;
+  border: 1.5px solid var(--ink);
+  border-radius: 14px;
+  padding: 12px 40px 12px 22px;
+  font: 600 15px var(--font-cairo);
+  color: var(--ink);
+  background: #fff;
+  cursor: pointer;
+}
+
+@media (max-width: 1100px) {
+  .proj h3 {
+    font-size: 18px;
+  }
+  .projHead {
+    flex-direction: column;
+  }
+}

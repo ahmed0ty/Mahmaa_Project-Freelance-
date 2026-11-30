@@ -1,0 +1,1835 @@
+openapi: 3.0.3
+info:
+  title: MAHAMA Marketplace API
+  version: 1.0.0
+  description: |
+    Contract between the MAHAMA Next.js frontend and the backend.
+    Base path: /api. Authentication: opaque session cookie `mahama_session` (HttpOnly, Secure, SameSite=Lax).
+    Money: US dollars as numbers with 2 decimals (stored as integer cents in the database).
+    Dates: ISO 8601 UTC. Labels such as `ageLabel`, `time`, `deadline` are server-generated Arabic strings in Africa/Cairo time.
+    Errors: `{ "message": "..." }` (message is shown to the user as-is). Optional `code` and `fieldErrors`.
+    Lists are plain JSON arrays. Lists that can grow return at most 100 items per page; the cursor for the next page is in the `X-Next-Cursor` response header.
+servers:
+  - url: https://api.mahama.app/api
+    description: Production
+  - url: http://localhost:4000/api
+    description: Local development
+security:
+  - sessionCookie: []
+tags:
+  - name: Auth
+  - name: Categories
+  - name: Projects
+  - name: Offers
+  - name: Jobs
+  - name: Reviews
+  - name: Freelancers
+  - name: Profile
+  - name: Wallet
+  - name: Dashboards
+  - name: Messages
+  - name: Notifications
+  - name: Settings
+  - name: AI
+  - name: Payments
+  - name: System
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      security: []
+      summary: Liveness and database check
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+  # ---------------- AUTH ----------------
+  /auth/signup:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Create an account and start a session
+      description: Rate limit 10 per IP per hour. Sets the session cookie. Email is stored lower-cased and must be unique.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignupRequest" }
+      responses:
+        "201":
+          description: Created. Session cookie set.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Log in with email and password
+      description: |
+        Unknown email and wrong password both return the same 401 message, so the response never reveals which accounts exist.
+        Rate limit: 5 failures per account per 15 minutes and 20 per IP per 15 minutes.
+        A successful login does not revoke other sessions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: OK. Session cookie set.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: End the current session
+      responses:
+        "204":
+          description: Session revoked. Cookie cleared.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/ClearSessionCookie" }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Current user
+      description: Called once when the site opens. A 401 makes the frontend clear its local session state.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Send a password reset link
+      description: |
+        Always returns 204, whether or not the email exists.
+        Creates a single-use token (random 32 bytes, stored as SHA-256 hash) valid for 30 minutes and emails
+        `{FRONTEND_ORIGIN}/reset-password?token=...`. Rate limit: 3 per email per hour and 10 per IP per hour.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ForgotPasswordRequest" }
+      responses:
+        "204": { description: Accepted (no body) }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Set a new password with a reset token
+      description: |
+        Token is single use. On success all sessions of the user are revoked, so the user must log in again.
+        Other reset tokens for the user are invalidated.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResetPasswordRequest" }
+      responses:
+        "204": { description: Password changed (no body) }
+        "400": { $ref: "#/components/responses/InvalidToken" }
+        "410": { $ref: "#/components/responses/ExpiredToken" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /auth/oauth/{provider}:
+    get:
+      tags: [Auth]
+      security: []
+      summary: Start OAuth login (redirect)
+      description: |
+        Starts an OpenID Connect authorization-code flow with PKCE and a signed `state` cookie.
+        Query `role` (owner or freelancer) is required when creating a new account; it is ignored for existing accounts.
+        Without `role` and without an existing account the callback redirects to `{FRONTEND_ORIGIN}/signup?error=no_account`.
+        Account linking: an OAuth identity is linked to an existing account only when the provider reports the email as verified.
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { type: string, enum: [google, microsoft] }
+        - name: role
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/UserRole" }
+        - name: next
+          in: query
+          required: false
+          description: Relative path to return to after login (must start with a single slash).
+          schema: { type: string, example: /projects }
+      responses:
+        "302": { description: Redirect to the provider }
+
+  /auth/oauth/{provider}/callback:
+    get:
+      tags: [Auth]
+      security: []
+      summary: OAuth callback
+      description: On success sets the session cookie and redirects to `next` (or `/projects`) on the frontend.
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { type: string, enum: [google, microsoft] }
+        - name: code
+          in: query
+          required: true
+          schema: { type: string }
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "302":
+          description: Redirect to the frontend
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+
+  # ---------------- CATEGORIES ----------------
+  /categories:
+    get:
+      tags: [Categories]
+      security: []
+      summary: Project categories
+      description: "Cacheable for 5 minutes (Cache-Control: public, max-age=300)."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string }
+                example: ["تصميم", "برمجة", "تسويق", "كتابة"]
+
+  # ---------------- PROJECTS ----------------
+  /projects:
+    get:
+      tags: [Projects]
+      security: []
+      summary: Browse open projects
+      description: |
+        Returns only projects with status `open`. Optional login: when the caller is a freelancer, each item gets `matchScore`.
+        Filters: `q` (title/description contains), `categories` (comma-separated), `sort` (newest, budget_desc, budget_asc).
+        Page size up to 100 (default 50). Use the `X-Next-Cursor` header to get the next page.
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: categories, in: query, schema: { type: string, example: "تصميم,برمجة" } }
+        - { name: sort, in: query, schema: { type: string, enum: [newest, budget_desc, budget_asc], default: newest } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Next-Cursor: { $ref: "#/components/headers/NextCursor" }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Project" }
+    post:
+      tags: [Projects]
+      summary: Post a project (owner)
+      description: Creates a project with status `open` immediately. Requires role owner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProjectDraftInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /projects/drafts:
+    post:
+      tags: [Projects]
+      summary: Save a draft (owner)
+      description: Creates a project with status `draft`. Drafts are visible only to their owner and never appear in browse lists. Publish with POST /projects/{id}/publish.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProjectDraftInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /projects/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/ProjectId" }
+    get:
+      tags: [Projects]
+      security: []
+      summary: Project details
+      description: Drafts are returned only to their owner (otherwise 404). Closed projects are returned with status `closed`. Login is optional; freelancers get matchScore.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /projects/{id}/publish:
+    post:
+      tags: [Projects]
+      summary: Publish a draft (owner)
+      description: Sets status to `open`. 409 if the project is not a draft.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+      responses:
+        "200":
+          description: Published
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /me/projects:
+    get:
+      tags: [Projects]
+      summary: My projects (owner)
+      description: All projects of the current owner, every status. `offersCount` is computed in one grouped query.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Project" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  # ---------------- OFFERS ----------------
+  /projects/{id}/offers/preview:
+    get:
+      tags: [Offers]
+      summary: Freelancer net amount after commission
+      description: netUSD = amountUSD minus PLATFORM_COMMISSION_PERCENT (10%), rounded to 2 decimals.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - name: amountUSD
+          in: query
+          required: true
+          schema: { type: number, minimum: 10, maximum: 1000000 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [netUSD]
+                properties:
+                  netUSD: { type: number, example: 450 }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /projects/{id}/offers:
+    post:
+      tags: [Offers]
+      summary: Submit an offer (freelancer)
+      description: |
+        One offer per freelancer per project (unique constraint). Not allowed on the freelancer's own project, nor on a closed or draft project.
+        Creates the project's message thread between the owner and the freelancer on first offer.
+        Send JSON when there are no attachments, multipart/form-data when there are.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OfferInput" }
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/OfferMultipart" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RawOffer" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /projects/{id}/proposals:
+    get:
+      tags: [Offers]
+      summary: Offers received on a project (owner)
+      description: |
+        Returns all offers with freelancer details. The first time the owner loads this list, each pending offer gets `viewedAt` set
+        (used to show "new" vs "reviewing" in the proposals UI).
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RawOffer" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /projects/{id}/proposals/ranked:
+    post:
+      tags: [Offers, AI]
+      summary: AI-ranked proposals (owner)
+      description: |
+        Returns the offers as Proposal objects sorted by matchScore (desc). The score is produced by the AI provider and cached for 24 hours per offer.
+        If the AI provider is unavailable, a deterministic skill-overlap score is used and `note` is empty. The endpoint never fails because of the AI provider.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Proposal" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /projects/{id}/proposals/{offerId}/decision:
+    post:
+      tags: [Offers]
+      summary: Accept or reject an offer (owner)
+      description: |
+        accept (single database transaction):
+        1. Requires the owner's available wallet balance to be at least the offer amount. Otherwise 402 INSUFFICIENT_FUNDS.
+        2. Moves the offer amount from the owner's available balance to escrow (pending).
+        3. Marks the offer `accepted`, rejects every other pending offer on the project, sets the project to `closed`.
+        4. Creates the Job (same id as the offer), status `active`, deadline = now + deliveryDays.
+        5. Adds the freelancer's net amount (amount minus commission) to the freelancer's pending balance.
+        reject: marks only this offer `rejected`.
+        Offer must still be `pending`; the project must still be `open`.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { $ref: "#/components/parameters/OfferId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [accept, reject] }
+      responses:
+        "204": { description: Done (no body) }
+        "402":
+          description: Owner's balance is too low to accept
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { message: "رصيدك مش كفاية لقبول العرض ده. اشحن رصيدك الأول.", code: INSUFFICIENT_FUNDS }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /me/offers:
+    get:
+      tags: [Offers]
+      summary: My offers (freelancer)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RawOffer" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  # ---------------- JOBS & DELIVERY ----------------
+  /me/jobs:
+    get:
+      tags: [Jobs]
+      summary: My jobs (freelancer)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Job" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /projects/{id}/jobs:
+    get:
+      tags: [Jobs]
+      summary: Jobs of a project (owner)
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Job" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /projects/{id}/delivery:
+    get:
+      tags: [Jobs]
+      summary: Delivery status for a project (owner or assigned freelancer)
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeliveryInfo" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Jobs]
+      summary: Submit delivery (assigned freelancer)
+      description: |
+        Job must be `active`. Sets progress 90 and status `delivered`.
+        At least one of notes or files is required. Files are stored privately and only the owner and the freelancer can download them.
+        Allowed types: pdf, zip, png, jpg, jpeg, webp, docx, xlsx, pptx, fig, psd, ai (max 20 MB each, 5 files).
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                notes: { type: string, maxLength: 5000 }
+                files:
+                  type: array
+                  maxItems: 5
+                  items: { type: string, format: binary }
+      responses:
+        "204": { description: Delivered (no body) }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /delivery/{jobId}/approve:
+    post:
+      tags: [Jobs]
+      summary: Approve delivery (owner)
+      description: |
+        Job must be `delivered`. Sets progress 100 and status `done`, and settles the money:
+        owner's escrow is paid out (owner pending -= amount, owner total -= amount, transaction project_end),
+        freelancer's pending is released to available (available += net, transaction project_end).
+      parameters:
+        - { $ref: "#/components/parameters/JobId" }
+      responses:
+        "204": { description: Approved (no body) }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /delivery/{jobId}/files/{fileId}:
+    get:
+      tags: [Jobs]
+      summary: Download a delivery file (owner or assigned freelancer)
+      description: Responds with 302 to a short-lived signed URL (5 minutes) after the authorization check.
+      parameters:
+        - { $ref: "#/components/parameters/JobId" }
+        - name: fileId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "302": { description: Redirect to a signed storage URL }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /projects/{id}/review:
+    post:
+      tags: [Reviews]
+      summary: Review a finished job (owner)
+      description: Job must be `done`. One review per job. Ratings are integers 1 to 5.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeliveryInfo" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  # ---------------- FREELANCERS & PORTFOLIO ----------------
+  /freelancers:
+    get:
+      tags: [Freelancers]
+      security: []
+      summary: Freelancer directory
+      description: Only users with showInDirectory = true are listed. Paged like /projects.
+      parameters:
+        - { $ref: "#/components/parameters/Q" }
+        - name: skill
+          in: query
+          schema: { type: string }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Next-Cursor: { $ref: "#/components/headers/NextCursor" }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/DirectoryFreelancer" }
+
+  /freelancers/{id}:
+    get:
+      tags: [Freelancers]
+      security: []
+      summary: Public freelancer profile
+      description: A freelancer with no jobs returns zeros, not 404. Unknown id or a user who is not a freelancer returns 404.
+      parameters:
+        - { $ref: "#/components/parameters/UserId" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Freelancer" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /freelancers/me/portfolio:
+    get:
+      tags: [Freelancers]
+      summary: My portfolio works (freelancer)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Work" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Freelancers]
+      summary: Add a portfolio work (freelancer)
+      description: Thumbnail is required. Images are optional (max 10). Each image max 5 MB, types jpeg/png/webp. Server resizes to 1600 px max side and strips EXIF.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/WorkMultipart" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Work" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /freelancers/me/portfolio/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/WorkId" }
+    get:
+      tags: [Freelancers]
+      summary: One of my works
+      description: Works that belong to another user return 404.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Work" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Freelancers]
+      summary: Update a portfolio work
+      description: Omitted thumbnail or images keep the current ones. Sending any images replaces the whole image set.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/WorkMultipart" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Work" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Freelancers]
+      summary: Delete a portfolio work
+      description: Removes the work and its files from storage. Storage deletion failures are retried by a background job; the API still returns 204.
+      responses:
+        "204": { description: Deleted (no body) }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ---------------- PROFILE ----------------
+  /me/profile:
+    get:
+      tags: [Profile]
+      summary: My profile for editing
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProfileEditData" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [Profile]
+      summary: Update my profile
+      description: |
+        fullName is split on the first space: first word = firstName, the rest = lastName (both stored on the user).
+        A single word sets firstName and clears lastName. The next GET /auth/me returns the saved name.
+        Fields are optional; omitted fields are kept.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileUpdate" }
+      responses:
+        "204": { description: Saved (no body) }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  # ---------------- WALLET ----------------
+  /wallet/summary:
+    get:
+      tags: [Wallet]
+      summary: Wallet summary
+      description: |
+        totalUSD = availableUSD + pendingUSD. pendingUSD is escrow for owners and expected net earnings for freelancers, both from active jobs.
+        withdrawableUSD = availableUSD (minimum withdrawal 20 USD applies when requesting).
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WalletSummary" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /wallet/transactions:
+    get:
+      tags: [Wallet]
+      summary: Transaction history
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - name: types
+          in: query
+          description: Comma-separated list of transaction types.
+          schema: { type: string, example: "top_up,project_end" }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Next-Cursor: { $ref: "#/components/headers/NextCursor" }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Transaction" }
+
+  /wallet/top-up:
+    post:
+      tags: [Wallet, Payments]
+      summary: Start a top-up (Stripe Checkout)
+      description: |
+        Returns a Stripe Checkout URL. The frontend redirects the browser to it. The balance is credited only when the
+        `checkout.session.completed` webhook arrives (see /webhooks/payments). Minimum 5 USD, maximum 10000 USD.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TopUpRequest" }
+      responses:
+        "201":
+          description: Checkout session created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TopUpResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /wallet/withdrawals:
+    post:
+      tags: [Wallet]
+      summary: Request a withdrawal
+      description: Minimum 20 USD and at most availableUSD. Moves the amount out of available immediately and creates a pending withdrawal transaction. Payout runs as a background job (manual approval in v1).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WithdrawalRequest" }
+      responses:
+        "202":
+          description: Accepted, pending payout
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transaction" }
+        "402":
+          description: Not enough available balance
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /webhooks/payments:
+    post:
+      tags: [Payments]
+      security: []
+      summary: Payment provider webhook (Stripe)
+      description: |
+        Verifies the Stripe-Signature header with STRIPE_WEBHOOK_SECRET. Idempotent: each provider event id is stored once.
+        Handles checkout.session.completed (credits top_up) and checkout.session.expired (marks the top-up failed).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200": { description: Received }
+        "400": { description: Signature invalid }
+
+  # ---------------- DASHBOARDS ----------------
+  /dashboard/freelancer:
+    get:
+      tags: [Dashboards]
+      summary: Freelancer dashboard
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FreelancerDashboard" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /dashboard/client:
+    get:
+      tags: [Dashboards]
+      summary: Owner dashboard
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClientDashboard" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  # ---------------- MESSAGES ----------------
+  /messages/threads:
+    get:
+      tags: [Messages]
+      summary: My message threads
+      description: One thread per project and freelancer. `unread` counts messages after the caller's last read time.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ChatThread" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /messages/threads/{id}:
+    get:
+      tags: [Messages]
+      summary: Messages of a thread (oldest first, last 100)
+      description: Marks the thread as read for the caller.
+      parameters:
+        - { $ref: "#/components/parameters/ThreadId" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ChatMessage" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /messages/threads/{id}/messages:
+    post:
+      tags: [Messages]
+      summary: Send a text message
+      description: Text only in v1 (1 to 2000 characters). Rate limit 60 per user per minute.
+      parameters:
+        - { $ref: "#/components/parameters/ThreadId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChatMessage" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  # ---------------- NOTIFICATIONS ----------------
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: My notifications (newest first, last 50)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AppNotification" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: Mark all notifications as read
+      responses:
+        "204": { description: Done (no body) }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  # ---------------- SETTINGS ----------------
+  /settings:
+    get:
+      tags: [Settings]
+      summary: My settings and active sessions
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SettingsData" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [Settings]
+      summary: Update settings
+      description: |
+        Partial update. `email` cannot be changed in v1 (422). `twoFactorEnabled` cannot be turned on in v1 (422 NOT_AVAILABLE).
+        `showInDirectory` is stored for freelancers and ignored for owners.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SettingsPatch" }
+      responses:
+        "204": { description: Saved (no body) }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /settings/password:
+    post:
+      tags: [Settings]
+      summary: Change password
+      description: Requires the current password. Revokes all other sessions of the user; the current session stays active.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordChangeRequest" }
+      responses:
+        "204": { description: Changed (no body) }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Current password is wrong
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { message: "كلمة المرور الحالية غلط.", code: WRONG_PASSWORD }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /settings/sessions/logout-others:
+    post:
+      tags: [Settings]
+      summary: Revoke all other sessions
+      responses:
+        "204": { description: Revoked (no body) }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  # ---------------- AI ----------------
+  /ai/project-description:
+    post:
+      tags: [AI]
+      summary: Draft a project description from an idea (owner)
+      description: Rate limit 20 per user per hour. Returns 503 when the AI provider is down (the frontend shows the message).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AiProjectDescriptionRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiProjectDescriptionResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { $ref: "#/components/responses/AiUnavailable" }
+
+  /ai/offer-draft:
+    post:
+      tags: [AI]
+      summary: Draft an offer message for a project (freelancer)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectId]
+              properties:
+                projectId: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { $ref: "#/components/responses/AiUnavailable" }
+
+  /ai/recommend-freelancers:
+    post:
+      tags: [AI]
+      summary: Recommend freelancers for a described need (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description]
+              properties:
+                description: { type: string, minLength: 10, maxLength: 1000 }
+      responses:
+        "200":
+          description: OK (up to 10 items)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/DirectoryFreelancer" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { $ref: "#/components/responses/AiUnavailable" }
+
+  /ai/improve-bio:
+    post:
+      tags: [AI]
+      summary: Improve a freelancer bio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bio]
+              properties:
+                bio: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [bio]
+                properties:
+                  bio: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { $ref: "#/components/responses/AiUnavailable" }
+
+  /ai/suggest-skills:
+    post:
+      tags: [AI]
+      summary: Suggest skills from title and bio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, bio]
+              properties:
+                title: { type: string, maxLength: 120 }
+                bio: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: OK (up to 10 skills)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [skills]
+                properties:
+                  skills: { type: array, items: { type: string }, maxItems: 10 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { $ref: "#/components/responses/AiUnavailable" }
+
+  /ai/delivery-notes:
+    post:
+      tags: [AI]
+      summary: Draft delivery notes (assigned freelancer)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectId]
+              properties:
+                projectId: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [notes]
+                properties:
+                  notes: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/AiUnavailable" }
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: mahama_session
+
+  headers:
+    SessionCookie:
+      description: "mahama_session=<token>; Path=/; HttpOnly; Secure; SameSite=Lax; Domain=.mahama.app; Max-Age=2592000"
+      schema: { type: string }
+    ClearSessionCookie:
+      description: "mahama_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
+      schema: { type: string }
+    NextCursor:
+      description: Opaque cursor for the next page. Absent on the last page.
+      schema: { type: string }
+
+  parameters:
+    ProjectId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    OfferId:
+      name: offerId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    WorkId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ThreadId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Q:
+      name: q
+      in: query
+      schema: { type: string, maxLength: 100 }
+
+  responses:
+    Unauthorized:
+      description: Not logged in or session expired
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "لازم تسجّل دخول الأول." }
+    Forbidden:
+      description: Logged in but not allowed (wrong role or not the owner of the resource)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "مش مسموحلك تعمل كده." }
+    NotFound:
+      description: Not found (also used when a resource belongs to another user)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "الصفحة دي مش موجودة." }
+    Conflict:
+      description: Conflict with the current state
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "قدّمت عرض على المشروع ده قبل كده.", code: OFFER_DUPLICATE }
+    ValidationError:
+      description: Invalid input
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "البيانات مش مكتملة.", code: VALIDATION, fieldErrors: { message: "لازم يكون 20 حرف على الأقل." } }
+    Unauthorized401:
+      description: Unauthorized
+    InvalidToken:
+      description: Token is invalid
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "الرابط ده مش صالح.", code: INVALID_TOKEN }
+    ExpiredToken:
+      description: Token expired or already used
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "الرابط ده انتهت صلاحيته. اطلب رابط جديد.", code: TOKEN_EXPIRED }
+    TooManyRequests:
+      description: Rate limit reached
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "طلبات كتير. استنى شوية وحاول تاني.", code: RATE_LIMITED }
+    AiUnavailable:
+      description: AI provider unavailable
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "الخدمة دي مش متاحة دلوقتي. حاول بعد شوية.", code: AI_UNAVAILABLE }
+
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+        code: { type: string }
+        fieldErrors:
+          type: object
+          additionalProperties: { type: string }
+
+    Health:
+      type: object
+      properties:
+        status: { type: string, enum: [ok] }
+        database: { type: string, enum: [ok, down] }
+
+    UserRole:
+      type: string
+      enum: [owner, freelancer]
+
+    User:
+      type: object
+      required: [id, firstName, lastName, email, role]
+      properties:
+        id: { type: string, format: uuid }
+        firstName: { type: string }
+        lastName: { type: string }
+        email: { type: string, format: email }
+        role: { $ref: "#/components/schemas/UserRole" }
+
+    SignupRequest:
+      type: object
+      required: [firstName, lastName, email, password, role, acceptedTerms]
+      properties:
+        firstName: { type: string, minLength: 2, maxLength: 40 }
+        lastName: { type: string, minLength: 2, maxLength: 40 }
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 8, maxLength: 128 }
+        role: { $ref: "#/components/schemas/UserRole" }
+        acceptedTerms: { type: boolean, enum: [true] }
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 1, maxLength: 128 }
+
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+
+    ResetPasswordRequest:
+      type: object
+      required: [token, password]
+      properties:
+        token: { type: string, minLength: 20, maxLength: 200 }
+        password: { type: string, minLength: 8, maxLength: 128 }
+
+    ProjectDraftInput:
+      type: object
+      required: [title, description, category, budgetUSD, durationDays, skills]
+      properties:
+        title: { type: string, minLength: 5, maxLength: 120 }
+        description: { type: string, minLength: 20, maxLength: 5000 }
+        category: { type: string, maxLength: 60, description: Must be one of GET /categories }
+        budgetUSD: { type: number, minimum: 10, maximum: 1000000 }
+        durationDays: { type: integer, minimum: 1, maximum: 365 }
+        skills: { type: array, maxItems: 20, items: { type: string, maxLength: 40 } }
+        scope: { type: array, maxItems: 20, items: { type: string, maxLength: 200 } }
+
+    ProjectStatus:
+      type: string
+      enum: [draft, open, closed]
+
+    Project:
+      type: object
+      required: [id, title, description, category, budgetUSD, durationDays, offersCount, postedAt, ownerName, status, skills]
+      properties:
+        id: { type: string, format: uuid }
+        ownerId: { type: string, format: uuid }
+        ownerName: { type: string }
+        title: { type: string }
+        description: { type: string }
+        category: { type: string }
+        budgetUSD: { type: number }
+        durationDays: { type: integer }
+        offersCount: { type: integer, description: "Number of offers (for /me/projects and the owner's view)" }
+        postedAt: { type: string, format: date-time }
+        skills: { type: array, items: { type: string } }
+        scope: { type: array, items: { type: string } }
+        matchScore: { type: integer, minimum: 0, maximum: 100, description: "Only for logged-in freelancers. Skill overlap percent." }
+        status: { $ref: "#/components/schemas/ProjectStatus" }
+
+    OfferInput:
+      type: object
+      required: [amountUSD, deliveryDays, message]
+      properties:
+        amountUSD: { type: number, minimum: 10, maximum: 1000000 }
+        deliveryDays: { type: integer, minimum: 1, maximum: 365 }
+        message: { type: string, minLength: 20, maxLength: 2000 }
+
+    OfferMultipart:
+      type: object
+      required: [amountUSD, deliveryDays, message]
+      properties:
+        amountUSD: { type: number }
+        deliveryDays: { type: integer }
+        message: { type: string }
+        attachments:
+          type: array
+          maxItems: 5
+          items: { type: string, format: binary, description: "Max 20 MB each" }
+
+    OfferStatus:
+      type: string
+      enum: [pending, accepted, rejected]
+
+    RawOffer:
+      type: object
+      required: [id, projectId, projectTitle, amountUSD, deliveryDays, message, status, createdAt, freelancer]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        projectTitle: { type: string }
+        amountUSD: { type: number }
+        deliveryDays: { type: integer }
+        message: { type: string }
+        status: { $ref: "#/components/schemas/OfferStatus" }
+        createdAt: { type: string, format: date-time }
+        viewedAt: { type: string, format: date-time, nullable: true }
+        freelancer:
+          type: object
+          required: [id, name, skills]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            title: { type: string, nullable: true }
+            skills: { type: array, items: { type: string } }
+
+    Proposal:
+      type: object
+      required: [id, freelancerId, name, initial, avatarBg, rating, priceUSD, deliveryDays, matchScore, status, note]
+      properties:
+        id: { type: string, format: uuid, description: Offer id }
+        freelancerId: { type: string, format: uuid }
+        name: { type: string }
+        initial: { type: string, maxLength: 2 }
+        avatarBg: { type: string, example: "#A5D5EE" }
+        rating: { type: number, minimum: 0, maximum: 5 }
+        priceUSD: { type: number }
+        deliveryDays: { type: integer }
+        matchScore: { type: integer, minimum: 0, maximum: 100 }
+        status:
+          type: string
+          enum: [new, reviewing, accepted, rejected]
+          description: "pending + not viewed = new; pending + viewed = reviewing"
+        note: { type: string, description: "Short AI explanation (may be empty)" }
+
+    Job:
+      type: object
+      required: [id, projectId, projectTitle, freelancerId, freelancerName, clientName, amountUSD, progress, status, acceptedAt, deadlineAt]
+      properties:
+        id: { type: string, format: uuid, description: Same id as the accepted offer }
+        projectId: { type: string, format: uuid }
+        projectTitle: { type: string }
+        freelancerId: { type: string, format: uuid }
+        freelancerName: { type: string }
+        clientName: { type: string }
+        amountUSD: { type: number }
+        progress: { type: integer, enum: [0, 90, 100] }
+        status: { type: string, enum: [active, delivered, done] }
+        acceptedAt: { type: string, format: date-time }
+        deadlineAt: { type: string, format: date-time }
+        deliveryNotes: { type: string }
+        deliveryFiles:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string }
+              name: { type: string }
+
+    Milestone:
+      type: object
+      required: [label, state]
+      properties:
+        label: { type: string }
+        state: { type: string, enum: [done, current, todo] }
+
+    DeliveryInfo:
+      type: object
+      required: [projectId, projectTitle, deadlineLabel, status, milestones]
+      properties:
+        projectId: { type: string, format: uuid }
+        projectTitle: { type: string }
+        deadlineLabel: { type: string, example: "متبقي 5 أيام" }
+        status:
+          type: string
+          enum: [in_progress, in_review, delivered]
+          description: "active -> in_progress; delivered -> in_review; done -> delivered"
+        milestones:
+          type: array
+          description: "Always four steps: تم التعيين (done), التنفيذ (current while active), التسليم (done once delivered), الاعتماد (done once done)"
+          items: { $ref: "#/components/schemas/Milestone" }
+        review:
+          type: object
+          nullable: true
+          required: [quality, communication, onTime, comment, author]
+          properties:
+            quality: { type: integer, minimum: 1, maximum: 5 }
+            communication: { type: integer, minimum: 1, maximum: 5 }
+            onTime: { type: integer, minimum: 1, maximum: 5 }
+            comment: { type: string }
+            author: { type: string }
+
+    ReviewInput:
+      type: object
+      required: [quality, communication, onTime, comment]
+      properties:
+        quality: { type: integer, minimum: 1, maximum: 5 }
+        communication: { type: integer, minimum: 1, maximum: 5 }
+        onTime: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string, maxLength: 1000 }
+
+    Freelancer:
+      type: object
+      required: [id, name, initial, title, country, verified, rating, reviewsCount, responseTime, avgHourlyRateUSD, onTimeDeliveryPercent, completedProjects, skills, portfolio]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        initial: { type: string }
+        title: { type: string }
+        bio: { type: string }
+        country: { type: string }
+        verified: { type: boolean, description: "Set by MAHAMA staff only" }
+        rating: { type: number, description: "Average of (quality + communication + onTime) / 3, one decimal. 0 with no reviews." }
+        reviewsCount: { type: integer }
+        responseTime:
+          type: string
+          description: "Arabic label from median first-reply time: خلال ساعة (<= 60 min), خلال يوم (<= 1440), أكثر من يوم, جديد (no data)"
+        avgHourlyRateUSD: { type: number, description: "The freelancer's listed hourly rate (profile). 0 when not set." }
+        onTimeDeliveryPercent: { type: integer, description: "Done jobs delivered before deadline / done jobs, percent. 0 with no done jobs." }
+        completedProjects: { type: integer }
+        skills: { type: array, items: { type: string } }
+        portfolio:
+          type: array
+          items: { $ref: "#/components/schemas/PortfolioCard" }
+
+    DirectoryFreelancer:
+      type: object
+      required: [id, name, initial, avatarBg, title, rating, skills, hourlyRateUSD]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        initial: { type: string }
+        avatarBg: { type: string }
+        title: { type: string }
+        rating: { type: number }
+        skills: { type: array, items: { type: string } }
+        hourlyRateUSD: { type: number }
+        matchScore: { type: integer, minimum: 0, maximum: 100, description: "Only in /ai/recommend-freelancers" }
+
+    PortfolioCard:
+      type: object
+      required: [id, title, tag, gradient]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        tag: { type: string }
+        gradient: { type: string, example: "linear-gradient(135deg,#A5D5EE,#E8F3F8)" }
+        thumbnail: { type: string, format: uri }
+
+    Work:
+      type: object
+      required: [id, title, description, link, completedOn, createdAt, skills, tag, gradient, thumbnail, images, fileNames]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: string, maxLength: 2000 }
+        link: { type: string, maxLength: 500, description: "Optional; empty string when none" }
+        completedOn: { type: string, format: date }
+        createdAt: { type: string, format: date-time }
+        skills: { type: array, maxItems: 20, items: { type: string } }
+        tag: { type: string, maxLength: 40 }
+        gradient: { type: string, description: "Sent by the client. The server uses a default palette value when missing." }
+        thumbnail: { type: string, format: uri }
+        images: { type: array, maxItems: 10, items: { type: string, format: uri } }
+        fileNames: { type: array, items: { type: string }, description: "Original file names of images, for display" }
+
+    WorkMultipart:
+      type: object
+      required: [title, description, completedOn, tag]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        link: { type: string }
+        completedOn: { type: string, format: date }
+        skills: { type: string, description: "JSON array as a string, e.g. [\"Figma\",\"UI\"]" }
+        tag: { type: string }
+        gradient: { type: string }
+        thumbnail: { type: string, format: binary, description: "Required on create" }
+        images:
+          type: array
+          maxItems: 10
+          items: { type: string, format: binary }
+
+    ProfileEditData:
+      type: object
+      required: [fullName, title, bio, skills, portfolio]
+      properties:
+        fullName: { type: string }
+        title: { type: string }
+        bio: { type: string }
+        country: { type: string }
+        hourlyRateUSD: { type: number, minimum: 0, maximum: 1000 }
+        skills: { type: array, items: { type: string } }
+        portfolio:
+          type: array
+          items: { $ref: "#/components/schemas/PortfolioCard" }
+
+    ProfileUpdate:
+      type: object
+      properties:
+        fullName: { type: string, minLength: 2, maxLength: 80 }
+        title: { type: string, maxLength: 80 }
+        bio: { type: string, maxLength: 1000 }
+        country: { type: string, maxLength: 60 }
+        hourlyRateUSD: { type: number, minimum: 0, maximum: 1000 }
+        skills: { type: array, maxItems: 20, items: { type: string, maxLength: 40 } }
+
+    WalletSummary:
+      type: object
+      required: [totalUSD, pendingUSD, availableUSD, withdrawableUSD]
+      properties:
+        totalUSD: { type: number }
+        pendingUSD: { type: number }
+        availableUSD: { type: number }
+        withdrawableUSD: { type: number }
+
+    TransactionType:
+      type: string
+      enum: [top_up, project_end, withdrawal, vip_fee, project_start_fee]
+      description: "v1 produces top_up, project_end and withdrawal. vip_fee and project_start_fee are reserved and not produced yet."
+
+    Transaction:
+      type: object
+      required: [id, type, amountUSD, createdAt, status]
+      properties:
+        id: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/TransactionType" }
+        amountUSD: { type: number, description: "Positive = money in, negative = money out" }
+        createdAt: { type: string, format: date-time }
+        status: { type: string, enum: [pending, completed, failed] }
+
+    TopUpRequest:
+      type: object
+      required: [amountUSD]
+      properties:
+        amountUSD: { type: number, minimum: 5, maximum: 10000 }
+
+    TopUpResponse:
+      type: object
+      required: [transactionId, checkoutUrl]
+      properties:
+        transactionId: { type: string, format: uuid }
+        checkoutUrl: { type: string, format: uri }
+
+    WithdrawalRequest:
+      type: object
+      required: [amountUSD]
+      properties:
+        amountUSD: { type: number, minimum: 20, maximum: 100000 }
+
+    FreelancerDashboard:
+      type: object
+      required: [stats, activeProjects, recentOffers]
+      properties:
+        stats:
+          type: object
+          required: [activeProjects, activeProjectsNew, offersSent, offersUnderReview, availableUSD, withdrawableUSD, rating, ratingCount]
+          properties:
+            activeProjects: { type: integer, description: "Jobs active or delivered" }
+            activeProjectsNew: { type: integer, description: "Active jobs accepted in the last 7 days" }
+            offersSent: { type: integer }
+            offersUnderReview: { type: integer, description: "Pending offers the owner has viewed" }
+            availableUSD: { type: number }
+            withdrawableUSD: { type: number }
+            rating: { type: number }
+            ratingCount: { type: integer }
+        activeProjects:
+          type: array
+          items:
+            type: object
+            required: [id, title, client, progress, deadline]
+            properties:
+              id: { type: string, format: uuid, description: Project id }
+              title: { type: string }
+              client: { type: string }
+              progress: { type: integer, enum: [0, 90, 100] }
+              deadline: { type: string, example: "متبقي 5 أيام" }
+        recentOffers:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            required: [id, projectId, amountUSD, title, ageLabel, status]
+            properties:
+              id: { type: string, format: uuid }
+              projectId: { type: string, format: uuid }
+              amountUSD: { type: number }
+              title: { type: string }
+              ageLabel: { type: string, example: "منذ ساعتين" }
+              status: { $ref: "#/components/schemas/OfferStatus" }
+
+    ClientDashboard:
+      type: object
+      required: [stats, projects, latestOffers]
+      properties:
+        stats:
+          type: object
+          required: [totalSpentUSD, completedProjects, satisfactionPercent, offersReceived, newOffers, activeProjects, offersAwaitingYou]
+          properties:
+            totalSpentUSD: { type: number, description: "Sum of done jobs amounts" }
+            completedProjects: { type: integer }
+            satisfactionPercent: { type: integer, description: "Average review score / 5 * 100. 0 with no reviews." }
+            offersReceived: { type: integer }
+            newOffers: { type: integer, description: "Pending offers not viewed yet" }
+            activeProjects: { type: integer }
+            offersAwaitingYou: { type: integer, description: "Pending offers" }
+        projects:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            required: [id, title, offersCount, status]
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+              offersCount: { type: integer }
+              status: { type: string, enum: [active, open], description: "active = has an accepted job; open = still taking offers" }
+        latestOffers:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            required: [id, name, initial, avatarBg, amountUSD, matchScore, rating]
+            properties:
+              id: { type: string, format: uuid, description: Offer id }
+              name: { type: string }
+              initial: { type: string }
+              avatarBg: { type: string }
+              amountUSD: { type: number }
+              matchScore: { type: integer }
+              rating: { type: number }
+
+    ChatThread:
+      type: object
+      required: [id, name, initial, avatarBg, lastMessage, time, unread, online]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, description: "The other person's name" }
+        initial: { type: string }
+        avatarBg: { type: string }
+        lastMessage: { type: string }
+        time: { type: string, description: "Arabic relative label, e.g. منذ 5 دقايق" }
+        unread: { type: integer }
+        online: { type: boolean, description: "True when the other user had a request in the last 5 minutes" }
+        project: { type: string, description: "Project title" }
+
+    ChatMessage:
+      type: object
+      required: [id, from, time]
+      properties:
+        id: { type: string, format: uuid }
+        from: { type: string, enum: [me, them], description: "Relative to the caller" }
+        text: { type: string }
+        time: { type: string, example: "10:42" }
+
+    AppNotification:
+      type: object
+      required: [id, kind, title, text, ageLabel, unread]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [offer, accepted, message, delivered] }
+        title: { type: string }
+        text: { type: string }
+        ageLabel: { type: string }
+        unread: { type: boolean }
+
+    SettingsData:
+      type: object
+      required: [email, phone, language, twoFactorEnabled, notifyOffers, notifyMessages, showInDirectory, sessions]
+      properties:
+        email: { type: string, format: email }
+        phone: { type: string, description: "Empty string when not set" }
+        language: { type: string, enum: [ar, en] }
+        twoFactorEnabled: { type: boolean, description: "Always false in v1" }
+        notifyOffers: { type: boolean }
+        notifyMessages: { type: boolean }
+        showInDirectory: { type: boolean }
+        sessions:
+          type: array
+          items:
+            type: object
+            required: [id, device, location, current, lastActive]
+            properties:
+              id: { type: string, format: uuid }
+              device: { type: string, example: "Chrome · Windows" }
+              location: { type: string, example: "القاهرة" }
+              current: { type: boolean }
+              lastActive: { type: string, example: "منذ يومين" }
+
+    SettingsPatch:
+      type: object
+      properties:
+        phone: { type: string, maxLength: 20, pattern: "^\\+?[0-9 ]{0,20}$" }
+        language: { type: string, enum: [ar, en] }
+        twoFactorEnabled: { type: boolean }
+        notifyOffers: { type: boolean }
+        notifyMessages: { type: boolean }
+        showInDirectory: { type: boolean }
+        email: { type: string, description: "Not allowed in v1 (422)" }
+
+    PasswordChangeRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string, maxLength: 128 }
+        newPassword: { type: string, minLength: 8, maxLength: 128 }
+
+    AiProjectDescriptionRequest:
+      type: object
+      required: [idea]
+      properties:
+        idea: { type: string, minLength: 10, maxLength: 1000 }
+
+    AiProjectDescriptionResponse:
+      type: object
+      required: [description]
+      properties:
+        description: { type: string, maxLength: 5000 }
