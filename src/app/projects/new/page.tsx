@@ -9,7 +9,8 @@ import d from "@/components/dashboard.module.css";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = { title: "إضافة مشروع" };
-
+//  ده اللي هنمسحه 
+export const dynamic = "force-dynamic";   
 // صفحة إضافة مشروع: صاحب المشروع بينشر مشروعه، والمستقل بيضيف عمل للبورتفوليو
 export default async function NewProjectPage() {
   const categories = await getCategories();
