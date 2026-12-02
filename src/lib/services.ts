@@ -1,5 +1,6 @@
 // طبقة الخدمات: كل صفحة بتنادي دوال هنا. لو USE_MOCKS=true بترجع بيانات الديزاين، لو لأ بتكلّم الباك اند.
-import { apiFetch } from "@/lib/api/client";
+import { ApiError, apiFetch } from "@/lib/api/client";
+import { newId } from "@/lib/id";
 import { ENDPOINTS } from "@/lib/api/endpoints";
 import { USE_MOCKS } from "@/lib/config";
 import { clearSession, getSession, mockLogin, mockSignup, setSession } from "@/lib/session";
@@ -65,10 +66,11 @@ export async function getProjects(): Promise<Project[]> {
 
 export async function getProject(id: string): Promise<Project | null> {
   if (USE_MOCKS) return MOCK_PROJECTS.find((p) => p.id === id) ?? null;
-  try {
+    try {
     return await apiFetch<Project>(ENDPOINTS.projects.detail(id));
-  } catch {
-    return null;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
   }
 }
 
@@ -77,7 +79,7 @@ export async function createProject(input: ProjectDraftInput): Promise<Project> 
     const me = getSession();
     const created: Project = {
       ...input,
-      id: crypto.randomUUID(),
+     id: newId(),
       offersCount: 0,
       postedAt: new Date().toISOString(),
       ownerId: me?.id,
@@ -94,7 +96,7 @@ export async function saveProjectDraft(input: ProjectDraftInput): Promise<Projec
   if (USE_MOCKS) {
     const draft: Project = {
       ...input,
-      id: crypto.randomUUID(),
+      id: newId(),
       offersCount: 0,
       postedAt: new Date().toISOString(),
       ownerName: "أنت",
@@ -141,10 +143,11 @@ export async function generateProjectDescription(idea: string): Promise<string> 
 // ---------- Freelancers ----------
 export async function getFreelancer(id: string): Promise<Freelancer | null> {
   if (USE_MOCKS) return MOCK_FREELANCER_PROFILES[id] ?? null;
-  try {
+   try {
     return await apiFetch<Freelancer>(ENDPOINTS.freelancers.detail(id), { revalidate: 60 });
-  } catch {
-    return null;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
   }
 }
 

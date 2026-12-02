@@ -98,6 +98,7 @@
   color: var(--ink);
   text-decoration: none;
   cursor: pointer;
+  border: 0;
 }
 
 .iconBtn:hover,
@@ -160,6 +161,76 @@ button.avatar {
   font-weight: 600;
 }
 
+.menuHead {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--bd);
+  margin-bottom: 6px;
+}
+
+.menuHead span {
+  font-size: 12px;
+  color: var(--mut);
+}
+
+.guestActs {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+button.menuItem {
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: right;
+  width: 100%;
+  cursor: pointer;
+}
+
+/* ===== الموبايل: زر الهمبرجر والقايمة ===== */
+.mobileWrap {
+  position: relative;
+  display: none; /* مخفي على اللابتوب */
+}
+
+.mobilePanel {
+  position: absolute;
+  top: 52px;
+  inset-inline-end: 0;
+  min-width: 220px;
+  background: #fff;
+  border: 1px solid var(--bd);
+  border-radius: 16px;
+  box-shadow: 0 12px 30px rgba(11, 43, 63, 0.12);
+  padding: 8px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mobileLink {
+  display: block;
+  padding: 12px 14px;
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.mobileLink:hover,
+.mobileLink:focus-visible {
+  background: var(--tint);
+  outline: 0;
+}
+
+.mobileLinkOn {
+  background: var(--tint);
+  font-weight: 800;
+}
+
 @media (max-width: 1100px) {
   .navPublic {
     padding: 16px 24px;
@@ -167,21 +238,35 @@ button.avatar {
   .publicLinks {
     display: none;
   }
+  .mobileWrap {
+    display: block;
+  }
   .navGrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr auto;
     gap: 12px;
     padding: 16px 24px;
   }
   .center {
     display: none;
   }
-  .end,
-  .start {
-    justify-self: stretch;
+  .start,
+  .end {
+    gap: 10px;
   }
 }
 
-.menuHead { display: flex; flex-direction: column; padding: 8px 12px 10px; border-bottom: 1px solid var(--bd); margin-bottom: 6px; }
-.menuHead span { font-size: 12px; color: var(--mut); }
-.guestActs { display: flex; gap: 8px; align-items: center; }
-button.menuItem { background: none; border: 0; font: inherit; text-align: right; width: 100%; cursor: pointer; }
+@media (max-width: 520px) {
+  .navPublic {
+    padding: 12px 16px;
+  }
+  .navGrid {
+    padding: 12px 16px;
+  }
+  .acts {
+    gap: 8px;
+  }
+  /* زر "أضف مشروعك" بيزحم الصف على الموبايل، وهو موجود في الصفحات نفسها */
+  .primaryBtn {
+    display: none;
+  }
+}

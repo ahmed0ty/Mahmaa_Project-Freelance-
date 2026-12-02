@@ -40,7 +40,6 @@ export const config = {
     "/messages",
     "/notifications",
     "/settings/:path*",
-    "/settings",
     "/projects/:id/proposals",
     "/projects/:id/delivery",
   ],

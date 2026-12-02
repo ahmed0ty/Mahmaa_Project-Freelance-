@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "@/lib/api/client";
 import { ENDPOINTS } from "@/lib/api/endpoints";
-import { API_URL } from "@/lib/config";
+import { API_URL, USE_MOCKS } from "@/lib/config";
 import { signup } from "@/lib/services";
 import { Icon } from "@/components/Icon";
 import styles from "./auth.module.css";
-
+import { PasswordInput } from "./PasswordInput";
 type Role = "owner" | "freelancer";
 
 export function SignupForm() {
@@ -21,6 +21,10 @@ export function SignupForm() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    if (fd.get("terms") !== "on") {
+      setError("لازم توافق على الشروط وبيان الخصوصية.");
+      return;
+    }
     setPending(true);
     setError(null);
     try {
@@ -68,7 +72,6 @@ export function SignupForm() {
           مستقل
         </button>
       </div>
-      <input type="hidden" name="role" value={role} />
 
       <div className={styles.names}>
         <div className={styles.field}>
@@ -95,10 +98,7 @@ export function SignupForm() {
 
       <div className={styles.field}>
         <label htmlFor="password">كلمة المرور</label>
-        <div className={styles.input}>
-          <Icon name="lock" size={18} />
-          <input id="password" name="password" type="password" placeholder="8 أحرف على الأقل" minLength={8} autoComplete="new-password" required />
-        </div>
+              <PasswordInput id="password" name="password" placeholder="8 أحرف على الأقل" minLength={8} autoComplete="new-password" />
       </div>
 
       <label className={styles.terms}>
@@ -118,23 +118,27 @@ export function SignupForm() {
         {pending ? "جارٍ الإنشاء…" : "إنشاء الحساب"}
       </button>
 
-      <div className={styles.or}>أو</div>
+      {!USE_MOCKS && (
+        <>
+          <div className={styles.or}>أو</div>
 
-      <div className={styles.socials}>
-        <a className={styles.social} href={`${API_URL}${ENDPOINTS.auth.oauth("google")}?role=${role}`}>
-          <span className={styles.g}>G</span>
-          جوجل
-        </a>
-        <a className={styles.social} href={`${API_URL}${ENDPOINTS.auth.oauth("microsoft")}?role=${role}`}>
-          <span className={styles.ms}>
-            <i style={{ background: "#F25022" }} />
-            <i style={{ background: "#7FBA00" }} />
-            <i style={{ background: "#00A4EF" }} />
-            <i style={{ background: "#FFB900" }} />
-          </span>
-          مايكروسوفت
-        </a>
-      </div>
+          <div className={styles.socials}>
+            <a className={styles.social} href={`${API_URL}${ENDPOINTS.auth.oauth("google")}?role=${role}`}>
+              <span className={styles.g}>G</span>
+              جوجل
+            </a>
+            <a className={styles.social} href={`${API_URL}${ENDPOINTS.auth.oauth("microsoft")}?role=${role}`}>
+              <span className={styles.ms}>
+                <i style={{ background: "#F25022" }} />
+                <i style={{ background: "#7FBA00" }} />
+                <i style={{ background: "#00A4EF" }} />
+                <i style={{ background: "#FFB900" }} />
+              </span>
+              مايكروسوفت
+            </a>
+          </div>
+        </>
+      )}
 
       <div className={styles.foot}>
         <span>لديك حساب بالفعل؟</span>

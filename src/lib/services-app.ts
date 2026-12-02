@@ -3,6 +3,7 @@ import { readProfileOf, saveProfileOf } from "@/lib/profile-store";
 // خدمات الشاشات الإضافية. نفس قاعدة services.ts: USE_MOCKS=true → بيانات الديزاين، لو لأ → الباك اند.
 import { apiFetch } from "@/lib/api/client";
 import { ENDPOINTS } from "@/lib/api/endpoints";
+import { newId } from "@/lib/id";
 import type {
   AppNotification,
   ChatMessage,
@@ -43,7 +44,7 @@ export async function getClientDashboard(): Promise<ClientDashboard> {
   return apiFetch<ClientDashboard>(ENDPOINTS.dashboards.client);
 }
 
-// ---------- Proposals ----------
+
 // ---------- Messages ----------
 export async function getThreads(): Promise<ChatThread[]> {
   if (USE_MOCKS) return simulate(MOCK_THREADS);
@@ -57,7 +58,7 @@ export async function getThreadMessages(threadId: string): Promise<ChatMessage[]
 
 export async function sendMessage(threadId: string, text: string): Promise<ChatMessage> {
   if (USE_MOCKS) {
-    return simulate({ id: crypto.randomUUID(), from: "me", text, time: "الآن" }, 80);
+    return simulate({ id: newId(), from: "me", text, time: "الآن" }, 80);
   }
   return apiFetch<ChatMessage>(ENDPOINTS.messages.send(threadId), {
     method: "POST",
@@ -94,7 +95,10 @@ export async function getDirectory(query = ""): Promise<DirectoryFreelancer[]> {
 
 // ---------- Settings & profile ----------
 export async function getSettings(): Promise<SettingsData> {
-  if (USE_MOCKS) return simulate(MOCK_SETTINGS);
+   if (USE_MOCKS) {
+    const me = getSession();
+    return simulate(me ? { ...MOCK_SETTINGS, email: me.email } : MOCK_SETTINGS);
+  }
   return apiFetch<SettingsData>(ENDPOINTS.settings.get);
 }
 

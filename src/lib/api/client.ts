@@ -1,6 +1,18 @@
 import { API_URL } from "@/lib/config";
 import type { ApiErrorBody } from "@/lib/types";
 
+export const UNAUTHORIZED_EVENT = "mahama:unauthorized";
+
+// مسارات الـ 401 فيها معناه "بيانات غلط" مش "الجلسة انتهت"
+const AUTH_PATHS = [
+  "/auth/login",
+  "/auth/signup",
+  "/auth/me",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+  "/settings/password",
+];
+
 export class ApiError extends Error {
   status: number;
   body: ApiErrorBody | null;
@@ -22,6 +34,7 @@ type FetchOptions = RequestInit & {
  * عميل موحّد للباك اند.
  * - بيبعت الكوكي (credentials: include) عشان الجلسة httpOnly.
  * - بيرمي ApiError بشكل ثابت عشان الـ UI يعرض رسالة واحدة.
+ * - عند 401 (جلسة منتهية) بيبعت event والـ SessionSync بيمسح الجلسة ويحوّل لـ /login.
  */
 export async function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T> {
   const { revalidate, headers, body, ...rest } = options;
@@ -41,6 +54,9 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
   });
 
   if (!res.ok) {
+    if (res.status === 401 && typeof window !== "undefined" && !AUTH_PATHS.some((p) => path.startsWith(p))) {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
     let parsed: ApiErrorBody | null = null;
     try {
       parsed = (await res.json()) as ApiErrorBody;

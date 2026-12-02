@@ -1,7 +1,7 @@
 // واجهة موحّدة لبيانات السوق: مشاريع العميل، العروض، المهام المتعيّنة، التسليم، والأعمال.
 // USE_MOCKS=true  -> بتقرأ وتكتب في المتصفح (marketplace-store / works-store)
 // USE_MOCKS=false -> بتكلم الباك اند (endpoints.ts)
-import { apiFetch } from "@/lib/api/client";
+import { ApiError, apiFetch } from "@/lib/api/client";
 import { ENDPOINTS } from "@/lib/api/endpoints";
 import { USE_MOCKS } from "@/lib/config";
 import { fileToDataUrl } from "@/lib/image-utils";
@@ -19,8 +19,7 @@ import {
 import { readProfileOf, type StoredProfile } from "@/lib/profile-store";
 import { getSession } from "@/lib/session";
 import type { AuthUser, Project } from "@/lib/types";
-import { getSubmittedWork, readSubmittedWorks, saveSubmittedWork, type SubmittedWork , removeSubmittedWork } from "@/lib/works-store";
-
+import { getSubmittedWork, readSubmittedWorks, removeSubmittedWork, saveSubmittedWork, type SubmittedWork } from "@/lib/works-store";
 /** شكل العرض اللي الباك بيرجّعه: بيانات العرض + بيانات المستقل */
 export type RawOffer = Omit<StoredOffer, "freelancerId" | "freelancerName"> & {
   freelancer: { id: string; name: string; title?: string; skills?: string[] };
@@ -178,8 +177,9 @@ export async function getMyWork(id: string): Promise<SubmittedWork | null> {
   if (USE_MOCKS) return getSubmittedWork(id);
   try {
     return await apiFetch<SubmittedWork>(ENDPOINTS.marketplace.portfolioWork(id));
-  } catch {
-    return null;
+    } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
   }
 }
 
@@ -215,7 +215,7 @@ export async function saveMyWork(input: WorkInput): Promise<SubmittedWork> {
       skills: input.skills,
       tag: input.tag,
       gradient: input.gradient,
-      thumbnail: thumbnail,
+      thumbnail,
       images,
       fileNames: input.fileNames,
     };

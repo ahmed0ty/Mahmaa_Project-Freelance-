@@ -1,12 +1,11 @@
 // الجلسة والحسابات. في الـ mock الحسابات بتتخزن في المتصفح (كلمات المرور متشفّرة SHA-256)
 // ولما الباك يتوصل: الباك بيعمل الجلسة، والملف ده بيفضل بيحفظ بيانات المستخدم محليًا بس.
 import { ApiError } from "@/lib/api/client";
-import { USE_MOCKS } from "@/lib/config";
+import { SESSION_COOKIE, USE_MOCKS } from "@/lib/config";
 import type { AuthUser, UserRole } from "@/lib/types";
 
 const SESSION_KEY = "mahama:session";
 const ACCOUNTS_KEY = "mahama:accounts";
-const COOKIE = "mahama_session";
 export const SESSION_EVENT = "mahama:session-change";
 
 type Account = AuthUser & { passwordHash: string };
@@ -28,13 +27,12 @@ export function currentUserId(): string {
 
 export function setSession(user: AuthUser): void {
   window.localStorage.setItem(SESSION_KEY, JSON.stringify(user));
-  if (USE_MOCKS) document.cookie = `${COOKIE}=${encodeURIComponent(user.id)}; path=/; max-age=2592000; samesite=lax`;
-  window.dispatchEvent(new Event(SESSION_EVENT));
+if (USE_MOCKS) document.cookie = `${SESSION_COOKIE}=${encodeURIComponent(user.id)}; path=/; max-age=2592000; samesite=lax`;  window.dispatchEvent(new Event(SESSION_EVENT));
 }
 
 export function clearSession(): void {
   window.localStorage.removeItem(SESSION_KEY);
-  if (USE_MOCKS) document.cookie = `${COOKIE}=; path=/; max-age=0`;
+if (USE_MOCKS) document.cookie = `${SESSION_COOKIE}=; path=/; max-age=0`;
   window.dispatchEvent(new Event(SESSION_EVENT));
 }
 

@@ -429,3 +429,18 @@
     flex-direction: column;
   }
 }
+.eye {
+  background: none;
+  border: 0;
+  padding: 4px;
+  display: grid;
+  place-items: center;
+  color: var(--mut);
+  cursor: pointer;
+  border-radius: 8px;
+  flex: none;
+}
+
+.eye:hover {
+  color: var(--ink);
+}

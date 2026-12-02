@@ -5,15 +5,15 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "@/lib/api/client";
 import { ENDPOINTS } from "@/lib/api/endpoints";
-import { API_URL } from "@/lib/config";
+import { API_URL, USE_MOCKS } from "@/lib/config";
 import { login } from "@/lib/services";
 import { Icon } from "@/components/Icon";
 import styles from "./auth.module.css";
-
+import { PasswordInput } from "./PasswordInput";
 // nextPath: الصفحة اللي المستخدم كان رايحها (من middleware) - بنرجعه بعد الدخول
 // لازم يتفلتر عشان ميبقاش open redirect
 function safeNext(p: string | undefined): string {
-  if (!p || !p.startsWith("/") || p.startsWith("//")) return "/projects";
+  if (!p || !p.startsWith("/") || p.startsWith("//") || p.startsWith("/\\")) return "/projects";
   return p;
 }
 
@@ -55,23 +55,27 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
         <p>سجّل دخولك لمتابعة مهامك وعروضك.</p>
       </div>
 
-      <div className={styles.socials}>
-        <a className={styles.social} href={`${API_URL}${ENDPOINTS.auth.oauth("google")}`}>
-          <span className={styles.g}>G</span>
-          باستخدام جوجل
-        </a>
-        <a className={styles.social} href={`${API_URL}${ENDPOINTS.auth.oauth("microsoft")}`}>
-          <span className={styles.ms}>
-            <i style={{ background: "#F25022" }} />
-            <i style={{ background: "#7FBA00" }} />
-            <i style={{ background: "#00A4EF" }} />
-            <i style={{ background: "#FFB900" }} />
-          </span>
-          باستخدام مايكروسوفت
-        </a>
-      </div>
+      {!USE_MOCKS && (
+        <>
+          <div className={styles.socials}>
+            <a className={styles.social} href={`${API_URL}${ENDPOINTS.auth.oauth("google")}`}>
+              <span className={styles.g}>G</span>
+              باستخدام جوجل
+            </a>
+            <a className={styles.social} href={`${API_URL}${ENDPOINTS.auth.oauth("microsoft")}`}>
+              <span className={styles.ms}>
+                <i style={{ background: "#F25022" }} />
+                <i style={{ background: "#7FBA00" }} />
+                <i style={{ background: "#00A4EF" }} />
+                <i style={{ background: "#FFB900" }} />
+              </span>
+              باستخدام مايكروسوفت
+            </a>
+          </div>
 
-      <div className={styles.or}>أو</div>
+          <div className={styles.or}>أو</div>
+        </>
+      )}
 
       <div className={styles.field}>
         <label htmlFor="email">البريد الإلكتروني</label>
@@ -86,10 +90,7 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
           <label htmlFor="password">كلمة المرور</label>
           <Link href="/forgot-password">نسيت كلمة المرور؟</Link>
         </div>
-        <div className={styles.input}>
-          <Icon name="lock" size={18} />
-          <input id="password" name="password" type="password" placeholder="أدخل كلمة المرور" autoComplete="current-password" required />
-        </div>
+                <PasswordInput id="password" name="password" placeholder="أدخل كلمة المرور" autoComplete="current-password" />
       </div>
 
       {error && (

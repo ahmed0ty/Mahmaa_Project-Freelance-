@@ -120,10 +120,14 @@ export default function HomePage() {
               </span>
             </div>
             <div className={styles.textarea}>مطلوب مطوّر Flutter لبناء تطبيق حجوزات لعيادات الأسنان، مع لوحة تحكم Node.js وإشعارات فورية وربط بوابة دفع…</div>
-            <Link href="/projects/new" className={styles.demoBtn}>
+            {/* <Link href="/projects/new" className={styles.demoBtn}>
               Generate using AI
               <Icon name="sparkle" size={18} />
-            </Link>
+            </Link> */}
+                        <span className={styles.demoBtn} aria-disabled="true" style={{ opacity: 0.45, cursor: "default" }}>
+              Generate using AI
+              <Icon name="sparkle" size={18} />
+            </span>
           </div>
         </section>
       </div>
@@ -149,10 +153,14 @@ export default function HomePage() {
             <p>انضم إلى آلاف أصحاب المشاريع والمستقلين على مهمة.</p>
           </div>
           <div className={styles.ctaBtns}>
-            <Link href="/projects/new" className={styles.ctaLime}>
+            {/* <Link href="/projects/new" className={styles.ctaLime}>
               انشر مهمتك مجانًا
               <Icon name="plus" size={18} />
-            </Link>
+            </Link> */}
+                        <span className={styles.ctaLime} aria-disabled="true" style={{ opacity: 0.45, cursor: "default" }}>
+              انشر مهمتك مجانًا
+              <Icon name="plus" size={18} />
+            </span>
             <Link href="/freelancers" className={styles.ctaGhost}>تصفّح المستقلين</Link>
           </div>
         </section>

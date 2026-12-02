@@ -1,4 +1,4 @@
-import Link from "next/link";
+// import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { RoleOnly } from "@/components/RoleOnly";
 import { daysAr, formatUSD } from "@/lib/format";
@@ -13,10 +13,14 @@ export function ProjectCard({ project, postedLabel }: { project: Project; posted
       <div className={styles.projHead}>
         <h3>{project.title}</h3>
         <RoleOnly roles={["guest", "freelancer"]}>
-          <Link href={`/projects/${project.id}`} className={d.btnDark} style={{ padding: "10px 18px" }}>
+          {/* <Link href={`/projects/${project.id}`} className={d.btnDark} style={{ padding: "10px 18px" }}>
             <Icon name="plus" size={16} style={{ color: "#fff" }} />
             أضف عرضك
-          </Link>
+          </Link> */}
+              <span className={d.btnDark} style={{ padding: "10px 18px", cursor: "default" }} aria-disabled="true">
+            <Icon name="plus" size={16} style={{ color: "#fff" }} />
+            أضف عرضك
+          </span>
         </RoleOnly>
       </div>
 

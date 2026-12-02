@@ -33,7 +33,7 @@ npm run typecheck            # فحص الـ TypeScript
 | `/projects/new` | إضافة مشروع (يدوي أو بالـ AI) | Server + Client (محمية) |
 | `/balance` | رصيد الحساب + المعاملات + شحن | Server + Client (محمية) |
 
-الصفحات المحمية بيحميها `src/middleware.ts` لما `USE_MOCKS=false`.
+الصفحات المحمية بيحميها `src/middleware.ts` عن طريق كوكي الجلسة (في وضع الـ mocks الواجهة بتكتبها بنفسها، وفي وضع الباك اند الباك هو اللي بيكتبها). وفي الإنتاج `USE_MOCKS` بيبقى `false` تلقائيًا ما لم تكتب غير كده في `.env`.
 
 ## هيكل المشروع
 
