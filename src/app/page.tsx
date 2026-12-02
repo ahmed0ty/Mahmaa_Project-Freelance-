@@ -168,7 +168,8 @@ export default function HomePage() {
               انشر مهمتك مجانًا
               <Icon name="plus" size={18} />
             </span>
-            <Link href="/freelancers" className={styles.ctaGhost}>تصفّح المستقلين</Link>
+            {/* <Link href="/freelancers" className={styles.ctaGhost}>تصفّح المستقلين</Link> */}
+             <Link href="*" className={styles.ctaGhost}>تصفّح المستقلين</Link>
           </div>
         </section>
       </div>
