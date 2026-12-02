@@ -41,7 +41,10 @@ export default function HomePage() {
                 <label htmlFor="hero-q" className="sr-only">ما المهمة التي تريد إنجازها؟</label>
                 <input id="hero-q" name="q" type="text" placeholder="ما المهمة التي تريد إنجازها؟" />
               </div>
-              <button type="submit" className={styles.searchBtn}>
+              {/* <button type="submit" className={styles.searchBtn}>
+                ابدأ مهمتك
+                <Icon name="sparkle" size={18} /> */}
+                <button type="button" className={styles.searchBtn}>
                 ابدأ مهمتك
                 <Icon name="sparkle" size={18} />
               </button>
