@@ -12,8 +12,12 @@ export default function HomePage() {
         variant="public"
         activeIndex={-1}
         links={[
-          { label: "تصفّح المشاريع", href: "/projects" },
-          { label: "ابحث عن مستقلين", href: "/freelancers" },
+          // { label: "تصفّح المشاريع", href: "/projects" },
+          // { label: "ابحث عن مستقلين", href: "/freelancers" },
+          // { label: "كيف تعمل مهمة", href: "#how" },
+          // { label: "الأسعار", href: "#" },
+                    { label: "تصفّح المشاريع", href: "#" },
+          { label: "ابحث عن مستقلين", href: "#" },
           { label: "كيف تعمل مهمة", href: "#how" },
           { label: "الأسعار", href: "#" },
         ]}
